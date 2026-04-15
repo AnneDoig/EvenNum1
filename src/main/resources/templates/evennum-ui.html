@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Even Number API UI</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 2rem;
+            max-width: 960px;
+        }
+
+        h1 {
+            margin-bottom: 0.5rem;
+        }
+
+        .panel {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        form {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(120px, 1fr));
+            gap: 0.75rem;
+            align-items: end;
+        }
+
+        label {
+            display: block;
+            font-size: 0.9rem;
+            margin-bottom: 0.25rem;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 0.55rem;
+            box-sizing: border-box;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        .meta {
+            display: flex;
+            gap: 2rem;
+            margin-bottom: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .cache-badge {
+            display: inline-block;
+            padding: 0.15rem 0.55rem;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+
+        .cache-MISS        { background: #fde8e8; color: #b91c1c; }
+        .cache-EXACT_HIT   { background: #d1fae5; color: #065f46; }
+        .cache-EXTENDED    { background: #dbeafe; color: #1e40af; }
+        .cache-TRIMMED     { background: #fef9c3; color: #92400e; }
+
+        pre {
+            background: #f7f7f7;
+            border: 1px solid #e5e5e5;
+            border-radius: 6px;
+            padding: 0.75rem;
+            overflow: auto;
+            min-height: 160px;
+        }
+    </style>
+</head>
+<body>
+<h1>Even Number API</h1>
+<p>Use this page to call <code>/evennum/evenNumbers</code> and view JSON or XML output.</p>
+
+<div class="panel">
+    <form id="evenNumForm">
+        <div>
+            <label for="upTo">Up To</label>
+            <input id="upTo" name="upTo" type="number" min="0" max="1000000" value="20" required>
+        </div>
+
+        <div>
+            <label for="algorithm">Algorithm</label>
+            <select id="algorithm" name="algorithm">
+                <option value="auto">auto</option>
+                <option value="simple">simple</option>
+                <option value="stream">stream</option>
+                <option value="bitwise">bitwise</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="format">Output Format</label>
+            <select id="format" name="format">
+                <option value="json">json</option>
+                <option value="xml">xml</option>
+            </select>
+        </div>
+
+        <div>
+            <button type="submit">Get Even Numbers</button>
+        </div>
+    </form>
+</div>
+
+<div class="panel">
+    <div class="meta">
+        <div><strong>Status:</strong> <span id="status">-</span></div>
+        <div><strong>Even Count:</strong> <span id="evenCount">-</span></div>
+        <div><strong>Cache:</strong> <span id="cacheStatus">-</span></div>
+        <div><span id="cacheDetail" style="color:#555; font-size:0.9rem;"></span></div>
+    </div>
+    <pre id="responseBody">Run a request to see output.</pre>
+</div>
+
+<script>
+    const form = document.getElementById('evenNumForm');
+    const statusEl = document.getElementById('status');
+    const countEl = document.getElementById('evenCount');
+    const cacheStatusEl = document.getElementById('cacheStatus');
+    const cacheDetailEl = document.getElementById('cacheDetail');
+    const bodyEl = document.getElementById('responseBody');
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        const upTo = document.getElementById('upTo').value;
+        const algorithm = document.getElementById('algorithm').value;
+        const format = document.getElementById('format').value;
+        const accept = format === 'xml' ? 'application/xml' : 'application/json';
+
+        const url = '/evennum/evenNumbers?upTo=' + encodeURIComponent(upTo)
+            + '&algorithm=' + encodeURIComponent(algorithm);
+
+        statusEl.textContent = 'Loading...';
+        countEl.textContent = '-';
+        cacheStatusEl.innerHTML = '-';
+        cacheDetailEl.textContent = '';
+        bodyEl.textContent = '';
+
+        try {
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Accept': accept
+                }
+            });
+
+            const responseText = await response.text();
+            statusEl.textContent = response.status + ' ' + response.statusText;
+            bodyEl.textContent = responseText;
+
+            if (!response.ok) {
+                return;
+            }
+
+            if (format === 'json') {
+                const json = JSON.parse(responseText);
+                countEl.textContent = String(json.evenCount);
+                bodyEl.textContent = JSON.stringify(json, null, 2);
+
+                const cs = json.cacheStatus || '';
+                cacheStatusEl.innerHTML = '<span class="cache-badge cache-' + cs + '">' + cs + '</span>';
+                cacheDetailEl.textContent = json.cacheDetail || '';
+            } else {
+                const xml = new DOMParser().parseFromString(responseText, 'application/xml');
+                const countNode = xml.querySelector('evenCount');
+                countEl.textContent = countNode ? countNode.textContent : 'Not found';
+
+                const csNode = xml.querySelector('cacheStatus');
+                const cdNode = xml.querySelector('cacheDetail');
+                const cs = csNode ? csNode.textContent : '';
+                cacheStatusEl.innerHTML = cs ? '<span class="cache-badge cache-' + cs + '">' + cs + '</span>' : '-';
+                cacheDetailEl.textContent = cdNode ? cdNode.textContent : '';
+            }
+        } catch (error) {
+            statusEl.textContent = 'Request failed';
+            bodyEl.textContent = String(error);
+        }
+    });
+</script>
+</body>
+</html>
+
